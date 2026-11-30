@@ -1,7 +1,6 @@
 import {
   access,
   cp,
-  lstat,
   mkdir,
   readdir,
   readlink,
