@@ -20,14 +20,14 @@ await cp('.next/static', `${standalone}/.next/static`, { recursive: true })
 // transitive pnpm package. Keep a physical copy at the root lookup location.
 const swcHelpersSource = resolve('node_modules/@swc/helpers')
 const swcHelpersTarget = resolve(standalone, 'node_modules/@swc/helpers')
-await access(`${swcHelpersSource}/_/_interop_require_default.js`)
+await access(`${swcHelpersSource}/esm/_interop_require_default.js`)
 await rm(swcHelpersTarget, { recursive: true, force: true })
 await mkdir(resolve(standalone, 'node_modules/@swc'), { recursive: true })
 await cp(swcHelpersSource, swcHelpersTarget, {
   recursive: true,
   dereference: true,
 })
-await access(`${swcHelpersTarget}/_/_interop_require_default.js`)
+await access(`${swcHelpersTarget}/esm/_interop_require_default.js`)
 
 // Copy the standalone tree into Anybuild's expected location. Dereferencing
 // every symlink is important for pnpm's nested dependency links (for example,
