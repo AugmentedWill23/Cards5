@@ -4,6 +4,7 @@ import {
   mkdir,
   readFile,
   readdir,
+  realpath,
   rm,
 } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -11,8 +12,7 @@ import { dirname, resolve } from 'node:path'
 
 const standalone = resolve('.next/standalone')
 const bundle = resolve('.next-bundle')
-const nextPackageRoot = resolve('node_modules/next')
-const nextPackageFile = resolve(nextPackageRoot, 'package.json')
+const nextPackageFile = await realpath(resolve('node_modules/next/package.json'))
 
 try {
   await access(`${standalone}/server.js`)
