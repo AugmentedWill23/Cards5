@@ -1,8 +1,18 @@
-import { access, cp, mkdir, readdir, rm } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import {
+  access,
+  cp,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+} from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
 
 const standalone = resolve('.next/standalone')
 const bundle = resolve('.next-bundle')
+const nextPackageRoot = resolve('node_modules/next')
+const nextPackageFile = resolve(nextPackageRoot, 'package.json')
 
 try {
   await access(`${standalone}/server.js`)
@@ -16,18 +26,43 @@ await mkdir(`${standalone}/.next`, { recursive: true })
 await cp('public', `${standalone}/public`, { recursive: true })
 await cp('.next/static', `${standalone}/.next/static`, { recursive: true })
 
-// Next uses this runtime helper, but standalone tracing can omit this
-// transitive pnpm package. Keep a physical copy at the root lookup location.
-const swcHelpersSource = resolve('node_modules/@swc/helpers')
-const swcHelpersTarget = resolve(standalone, 'node_modules/@swc/helpers')
-await access(`${swcHelpersSource}/esm/_interop_require_default.js`)
-await rm(swcHelpersTarget, { recursive: true, force: true })
-await mkdir(resolve(standalone, 'node_modules/@swc'), { recursive: true })
-await cp(swcHelpersSource, swcHelpersTarget, {
-  recursive: true,
-  dereference: true,
-})
-await access(`${swcHelpersTarget}/esm/_interop_require_default.js`)
+// Next's own runtime dependencies are sometimes omitted by standalone tracing
+// when pnpm stores them as links beside the Next package. Materialize each
+// dependency at the root location where Next's runtime expects to resolve it.
+const nextManifest = JSON.parse(await readFile(nextPackageFile, 'utf8'))
+const requireFromNext = createRequire(nextPackageFile)
+
+async function findPackageRoot(entryFile, packageName) {
+  let directory = dirname(entryFile)
+  while (true) {
+    try {
+      const manifest = JSON.parse(
+        await readFile(resolve(directory, 'package.json'), 'utf8'),
+      )
+      if (manifest.name === packageName) return directory
+    } catch {
+      // Keep walking up until the package's own manifest is found.
+    }
+
+    const parent = dirname(directory)
+    if (parent === directory) break
+    directory = parent
+  }
+  throw new Error(`Could not locate installed package root for ${packageName}`)
+}
+
+for (const dependencyName of Object.keys(nextManifest.dependencies ?? {})) {
+  const resolvedEntry = requireFromNext.resolve(dependencyName)
+  const source = await findPackageRoot(resolvedEntry, dependencyName)
+  const destination = resolve(standalone, 'node_modules', dependencyName)
+
+  await rm(destination, { recursive: true, force: true })
+  await mkdir(dirname(destination), { recursive: true })
+  await cp(source, destination, {
+    recursive: true,
+    dereference: true,
+  })
+}
 
 // Copy the standalone tree into Anybuild's expected location. Dereferencing
 // every symlink is important for pnpm's nested dependency links (for example,
@@ -53,6 +88,15 @@ async function assertNoSymlinks(directory) {
 
 await assertNoSymlinks(bundle)
 await access(`${bundle}/server.js`)
-await access(`${bundle}/node_modules/@swc/helpers/esm/_interop_require_default.js`)
 
-console.log('Standalone server packaged as a self-contained Anybuild bundle.')
+// Check resolution from the same Next.js config module that failed at runtime.
+const requireFromBundledNext = createRequire(
+  resolve(bundle, 'node_modules/next/dist/server/config.js'),
+)
+for (const dependencyName of Object.keys(nextManifest.dependencies ?? {})) {
+  requireFromBundledNext.resolve(dependencyName)
+}
+requireFromBundledNext.resolve('@swc/helpers/_/_interop_require_default')
+requireFromBundledNext.resolve('@next/env')
+
+console.log('Standalone server packaged with all Next.js runtime dependencies.')
