@@ -16,6 +16,19 @@ await mkdir(`${standalone}/.next`, { recursive: true })
 await cp('public', `${standalone}/public`, { recursive: true })
 await cp('.next/static', `${standalone}/.next/static`, { recursive: true })
 
+// Next uses this runtime helper, but standalone tracing can omit this
+// transitive pnpm package. Keep a physical copy at the root lookup location.
+const swcHelpersSource = resolve('node_modules/@swc/helpers')
+const swcHelpersTarget = resolve(standalone, 'node_modules/@swc/helpers')
+await access(`${swcHelpersSource}/_/_interop_require_default.js`)
+await rm(swcHelpersTarget, { recursive: true, force: true })
+await mkdir(resolve(standalone, 'node_modules/@swc'), { recursive: true })
+await cp(swcHelpersSource, swcHelpersTarget, {
+  recursive: true,
+  dereference: true,
+})
+await access(`${swcHelpersTarget}/_/_interop_require_default.js`)
+
 // Copy the standalone tree into Anybuild's expected location. Dereferencing
 // every symlink is important for pnpm's nested dependency links (for example,
 // Sharp), which can otherwise point back into the temporary build filesystem.
@@ -40,5 +53,6 @@ async function assertNoSymlinks(directory) {
 
 await assertNoSymlinks(bundle)
 await access(`${bundle}/server.js`)
+await access(`${bundle}/node_modules/@swc/helpers/_/_interop_require_default.js`)
 
 console.log('Standalone server packaged as a self-contained Anybuild bundle.')
