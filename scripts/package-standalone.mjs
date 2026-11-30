@@ -53,6 +53,6 @@ async function assertNoSymlinks(directory) {
 
 await assertNoSymlinks(bundle)
 await access(`${bundle}/server.js`)
-await access(`${bundle}/node_modules/@swc/helpers/_/_interop_require_default.js`)
+await access(`${bundle}/node_modules/@swc/helpers/esm/_interop_require_default.js`)
 
 console.log('Standalone server packaged as a self-contained Anybuild bundle.')
